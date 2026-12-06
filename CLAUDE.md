@@ -8,16 +8,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for full documentation, Mermaid diagrams,
 
 ## Structure
 
-```
-torpdata/
-├── ARCHITECTURE.md  # Full documentation, Mermaid diagrams, workflow details
-├── blog/            # Aggregated parquet files for blog/R2 upload (ratings, predictions, simulations, etc.)
-├── data/            # Local parquet files (gitignored, populated by torp::download_torp_data())
-├── scripts/         # Utility scripts (build_blog_data.R)
-├── source/          # Year-by-year intermediates (afl_teams_YYYY.parquet, match_events_YYYY.parquet) consumed by scripts/build_blog_data.R
-├── LICENSE
-└── README.md
-```
+`source/` holds year-by-year intermediates (`afl_teams_YYYY.parquet`, `match_events_YYYY.parquet`) read by `scripts/build_blog_data.R`; `blog/` holds the aggregated parquet files that go to R2.
 
 ## Release Tags
 
