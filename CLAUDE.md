@@ -66,7 +66,7 @@ Blog/analysis data generation workflow. Manually dispatched — runs `scripts/bu
 
 ## Cloudflare R2 Integration
 
-Blog data is uploaded to the `inthegame-data` R2 bucket under the `afl/` prefix via wrangler CLI in `build-blog-data.yml`.
+Blog data is uploaded to the `inthegame-data` R2 bucket under the `afl/` prefix by `.github/scripts/r2_upload.sh` (wrangler CLI, six files at a time, up to 3 attempts each), which `build-blog-data.yml` calls.
 
 **Files uploaded to `afl/`:** `ratings.parquet`, `ratings-latest.parquet` (one row per player, the latest round; torpdata#92), `ratings-season-latest.parquet` (one row per player, season and club, that combination's latest round; the team page roster), `team-ratings.parquet`, `predictions.parquet`, `player-details.parquet`, `game-logs.parquet`, `game-stats.parquet`, `shots.parquet` (plus `*-by-player.parquet` copies of those three, sorted by player_id in row groups of up to 1,500 rows that never split a player, for /afl/player; torpdata#112), `ratings-by-season.parquet` and `game-stats-by-season.parquet` (same rows as the originals, sorted by season, one row group per season with season min/max statistics, for /afl/player-ratings' first read; torpdata#119), `simulations.parquet`, `team-strength.parquet`, `player-skills.parquet`, `player-finishing.parquet`, `afl_teams_YYYY.parquet`, `match_events_YYYY.parquet` (per season)
 
