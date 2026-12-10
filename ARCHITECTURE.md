@@ -19,7 +19,7 @@ graph TB
     end
 
     subgraph torpdata["torpdata Repository"]
-        DAILY["daily-data-release.yml<br/>(12 cron jobs/day)"]
+        DAILY["daily-data-release.yml<br/>(17 cron jobs/week)"]
         LINEUP["lineup-predictions.yml<br/>(mid-week lineup detect)"]
         BLOG_WF["build-blog-data.yml<br/>(aggregation pipeline)"]
         SCRIPT["scripts/build_blog_data.R"]
@@ -121,7 +121,7 @@ released via torpmodels' `stat-models` tag, not stored on torpdata.
 
 **File**: `.github/workflows/daily-data-release.yml`
 
-**Schedule** (12 cron jobs covering all AFL game times, AEST):
+**Schedule** (17 cron jobs covering all AFL game times, AEST):
 - Thursday: 10:30 PM, 11:30 PM
 - Friday: 6 PM, 10:30 PM, 11:30 PM
 - Saturday: 3:30 PM, 5:30 PM, 8 PM, 10:30 PM, 11:30 PM
@@ -209,16 +209,17 @@ released via torpmodels' `stat-models` tag, not stored on torpdata.
 ```
 torpdata/
 ├── .github/workflows/
-│   ├── daily-data-release.yml    # Daily data capture (12 cron jobs)
+│   ├── daily-data-release.yml    # Daily data capture (17 cron jobs)
 │   ├── build-blog-data.yml       # Blog aggregation + R2 upload
-│   └── lineup-predictions.yml    # Mid-week lineup detection
+│   ├── lineup-predictions.yml    # Mid-week lineup detection
+│   └── lineup-snapshots.yml      # Hourly team-list snapshots (gated by .github/scripts/lineup_gate.sh)
 ├── scripts/
 │   └── build_blog_data.R         # aggregation pipeline
 ├── blog/                         # Output: blog-ready parquets
 ├── source/                       # Intermediate: parquets fetched from releases
 ├── data/                         # Local cache (gitignored)
 ├── README.md
-├── CLAUDE.md                     # Developer guide (gitignored)
+├── CLAUDE.md                     # Developer guide
 ├── LICENSE                       # MIT
 └── torpdata.Rproj
 ```

@@ -44,11 +44,11 @@ Data is cached to disk after first download so subsequent calls are instant.
 
 ## Data Updates
 
-Data is updated automatically via a daily GitHub Action in the torp repository (2:00 AM AEST). New data is processed and released after each AFL round.
+Data is updated automatically by GitHub Actions in this repository (`daily-data-release.yml`), which run after games finish Thursday to Monday, with a 2:00 AM AEST safety net. See `CLAUDE.md` for the release tags.
 
 ## File Format
 
-All files are Apache Parquet format, named `{prefix}_{season}_{round}.parquet` (e.g., `pbp_data_2025_01.parquet`).
+All files are Apache Parquet format, named `{prefix}_{season}_all.parquet` (e.g., `pbp_data_2021_all.parquet`); some release tags hold one file per season instead (e.g., `results_2021.parquet`).
 
 ## Related Packages
 

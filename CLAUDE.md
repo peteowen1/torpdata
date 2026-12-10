@@ -62,7 +62,10 @@ gh workflow run lineup-predictions.yml --ref main
 ```
 
 ### `build-blog-data.yml`
-Blog/analysis data generation workflow. Manually dispatched — runs `scripts/build_blog_data.R` to build derived datasets, then uploads them to Cloudflare R2.
+Blog/analysis data generation workflow. Runs on a `blog-trigger` repository dispatch (sent from torp) or a manual dispatch; runs `scripts/build_blog_data.R` to build derived datasets, then uploads them to Cloudflare R2.
+
+### `lineup-snapshots.yml`
+Runs hourly (`0 * * * *`) or by manual dispatch. Appends every changed AFL team list (raw and parsed) to the `teams-snapshots` release, for matches starting within 6 hours back to 8 days ahead. Scheduled runs first call `.github/scripts/lineup_gate.sh`, which skips the R install when no match starts between 12 hours back and 9 days ahead.
 
 ## Cloudflare R2 Integration
 
