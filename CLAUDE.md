@@ -62,11 +62,14 @@ gh workflow run lineup-predictions.yml --ref main
 ```
 
 ### `build-blog-data.yml`
-Blog/analysis data generation workflow. Manually dispatched — runs `scripts/build_blog_data.R` to build derived datasets, then uploads them to Cloudflare R2.
+Blog/analysis data generation workflow. Runs on a `blog-trigger` repository dispatch (sent from torp) or a manual dispatch; runs `scripts/build_blog_data.R` to build derived datasets, then uploads them to Cloudflare R2.
+
+### `lineup-snapshots.yml`
+Runs hourly (`0 * * * *`) or by manual dispatch. Appends every changed AFL team list (raw and parsed) to the `teams-snapshots` release, for matches starting within 6 hours back to 8 days ahead. Scheduled runs first call `.github/scripts/lineup_gate.sh`, which skips the R install when no match starts between 12 hours back and 9 days ahead.
 
 ## Cloudflare R2 Integration
 
-Blog data is uploaded to the `inthegame-data` R2 bucket under the `afl/` prefix via wrangler CLI in `build-blog-data.yml`.
+Blog data is uploaded to the `inthegame-data` R2 bucket under the `afl/` prefix by `.github/scripts/r2_upload.sh` (wrangler CLI, six files at a time, up to 3 attempts each), which `build-blog-data.yml` calls.
 
 **Files uploaded to `afl/`:** `ratings.parquet`, `ratings-latest.parquet` (one row per player, the latest round; torpdata#92), `ratings-season-latest.parquet` (one row per player, season and club, that combination's latest round; the team page roster), `team-ratings.parquet`, `predictions.parquet`, `player-details.parquet`, `game-logs.parquet`, `game-stats.parquet`, `shots.parquet` (plus `*-by-player.parquet` copies of those three, sorted by player_id in row groups of up to 1,500 rows that never split a player, for /afl/player; torpdata#112), `ratings-by-season.parquet` and `game-stats-by-season.parquet` (same rows as the originals, sorted by season, one row group per season with season min/max statistics, for /afl/player-ratings' first read; torpdata#119), `simulations.parquet`, `team-strength.parquet`, `player-skills.parquet`, `player-finishing.parquet`, `afl_teams_YYYY.parquet`, `match_events_YYYY.parquet` (per season)
 

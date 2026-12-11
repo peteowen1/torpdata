@@ -33,7 +33,32 @@ jobs:
       - name: Checkout torpdata
         uses: actions/checkout@v7
 
+      # Same gate as lineup-snapshots.yml: curl + jq, a few seconds. If no
+      # premiership match starts between 12 hours back and 9 days ahead, R is
+      # never installed (~80 s of setup for a ~12 s check, on 5 cron slots a
+      # week, all year). has_new_team_data() itself has no window, so a lineup
+      # change outside the gate's window waits for the next gated-in run or the
+      # daily release. Anything the script cannot establish runs as before;
+      # manual runs always run.
+      - name: Any match near? (scheduled runs only)
+        id: gate
+        # A crash here must not cost the lineup check: later steps run unless
+        # this step wrote run=false.
+        continue-on-error: true
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Lineup gate: RUN -- manual run"
+            exit 0
+          fi
+          res=$(bash .github/scripts/lineup_gate.sh) || res="run=true"
+          run=$(echo "$res" | sed -n 's/^run=//p')
+          [ "$run" = "false" ] || run=true
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "::notice::Lineup gate: $([ "$run" = "true" ] && echo RUN || echo SKIP) -- $(echo "$res" | sed -n 's/^reason=//p' | head -n 1 | tr -cd 'A-Za-z0-9 ()/.,-' | head -c 200)"
+
       - name: Checkout torp
+        if: steps.gate.outputs.run != 'false'
         uses: actions/checkout@v7
         with:
           repository: peteowen1/torp
@@ -41,12 +66,14 @@ jobs:
           path: torp
 
       - name: Setup R
+        if: steps.gate.outputs.run != 'false'
         uses: r-lib/actions/setup-r@v2
         with:
           r-version: '4.4.0'
           use-public-rspm: true
 
       - name: Setup R dependencies
+        if: steps.gate.outputs.run != 'false'
         uses: r-lib/actions/setup-r-dependencies@v2
         with:
           working-directory: torp
@@ -65,6 +92,7 @@ jobs:
             devtools
 
       - name: Check for new lineups
+        if: steps.gate.outputs.run != 'false'
         id: lineup_check
         working-directory: torp
         run: |
@@ -118,7 +146,13 @@ jobs:
       - name: Summary
         run: |
           {
-            if [ "${{ steps.lineup_check.outputs.has_new_lineups }}" = "true" ]; then
+            if [ "${{ steps.gate.outputs.run }}" = "false" ]; then
+              echo "## Lineup Detection - Skipped (no match near)"
+              echo ""
+              echo "**Date:** $(date +'%Y-%m-%d %H:%M UTC')"
+              echo ""
+              echo "No premiership match starts within the gate window; R was not installed."
+            elif [ "${{ steps.lineup_check.outputs.has_new_lineups }}" = "true" ]; then
               echo "## Lineup Detection - New Lineups Found"
               echo ""
               echo "**Date:** $(date +'%Y-%m-%d %H:%M UTC')"
