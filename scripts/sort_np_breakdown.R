@@ -33,3 +33,19 @@ tryCatch(write_parquet_by_player(d, tmp, by = c("player_id", "match_id", "catego
 back <- as.data.frame(read_parquet(tmp))
 if (!identical(canon(back), canon(d))) fail("rewrite changed the rows or values, left the original in place")
 if (!file.rename(tmp, path)) fail("could not replace the original with the sorted copy")
+
+# Also emit sibling np-baselines-{season}.parquet when game-logs.parquet is
+# present alongside the sorted breakdown (for ITG Raw vs Position Expected).
+season_m <- regmatches(basename(path), regexec("np-breakdown-(\\d{4})\\.parquet$", basename(path)))[[1]]
+gl_path <- file.path(dirname(path), "game-logs.parquet")
+if (length(season_m) == 2L && file.exists(gl_path) && file.exists("scripts/playtype_breakdowns.R")) {
+  tryCatch({
+    source("scripts/playtype_breakdowns.R")
+    bl <- build_np_baselines(d, read_parquet(gl_path), season = as.integer(season_m[2]))
+    bl_path <- file.path(dirname(path), paste0("np-baselines-", season_m[2], ".parquet"))
+    write_parquet(as.data.frame(bl), bl_path)
+    cat("Wrote", bl_path, ":", nrow(bl), "baseline rows\n")
+  }, error = function(e) {
+    message("::warning::np-baselines-", season_m[2], " not written: ", conditionMessage(e))
+  })
+}
