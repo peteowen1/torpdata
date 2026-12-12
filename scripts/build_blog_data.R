@@ -1,8 +1,9 @@
 library(arrow)
 library(dplyr)
 
-source("scripts/parquet_helpers.R")  # write_parquet_grouped()
-source("scripts/finals_lock.R")      # finals_constraints(), lock_finals_probs() (torpdata#108)
+source("scripts/parquet_helpers.R")      # write_parquet_grouped()
+source("scripts/finals_lock.R")          # finals_constraints(), lock_finals_probs() (torpdata#108)
+source("scripts/playtype_breakdowns.R")  # build_wpa_breakdown(), build_np_baselines()
 
 # Load torp package for team name normalization (AFL_TEAM_ALIASES + torp_replace_teams)
 # Wrapped in tryCatch — missing deps (ggplot2, httr, lubridate) shouldn't block the pipeline
@@ -66,7 +67,7 @@ if (all(c("epr_spoil", "epr_hitout") %in% names(all_ratings))) {
 
 ratings <- all_ratings |>
   select(player_id, player_name, team,
-         any_of(c("position_group", "lineup_position", "position")),
+         any_of(c("position_group", "lineup_position", "position", "age")),
          torp, epr_recv, epr_disp,
          epr_spoil, epr_hitout, any_of("epr_contest"), gms, season, round,
          any_of(c("epr", "psr", "osr", "dsr"))) |>
@@ -1653,4 +1654,60 @@ if (torp_loaded && exists("player_epv_breakdown")) {
   })
 } else if (torp_loaded) {
   message("::warning::player_epv_breakdown() not found in this torp build — skipping player-epv-breakdown.parquet (expected until torp#158 is on main)")
+}
+
+# --- Play-type WPA breakdown + position/league baselines -------------------
+# Compact per-season wpa-breakdown-{season}.parquet aggregating wpa_disp +
+# wpa_recv by play-type category (plus pooled position & league baseline rows)
+# so ITG can display Actual vs Position Expected WPA without downloading raw
+# chain-events in the browser.
+if (torp_loaded && length(pbp_files) > 0 && exists("game_logs") && nrow(game_logs) > 0) {
+  dir.create("blog", showWarnings = FALSE)
+  wpa_cols <- c("match_id", "description", "shot_at_goal", "player_id",
+                "lead_player_id", "pos_team", "wpa", "wpa_disp", "wpa_recv")
+  for (pbp_file in pbp_files) {
+    pbp_season <- as.integer(sub(".*pbp_data_(\\d{4})_all\\.parquet$", "\\1", basename(pbp_file)))
+    tryCatch({
+      pbp_w <- read_parquet(pbp_file, col_select = any_of(wpa_cols))
+      if (!"wpa" %in% names(pbp_w) && !all(c("wpa_disp", "wpa_recv") %in% names(pbp_w))) {
+        next
+      }
+      disp_share <- if (exists("WP_CREDIT_DISP_SHARE")) WP_CREDIT_DISP_SHARE else 0.5
+      wb <- build_wpa_breakdown(pbp_w, game_logs, season = pbp_season, disp_share = disp_share)
+      out_file <- file.path("blog", paste0("wpa-breakdown-", pbp_season, ".parquet"))
+      write_parquet(as.data.frame(wb), out_file)
+      cat(basename(out_file), ":", nrow(wb), "rows |",
+          data.table::uniqueN(wb[scope == "player"]$player_id), "players |",
+          data.table::uniqueN(wb$category), "categories\n")
+    }, error = function(e) {
+      message("::warning::wpa-breakdown-", pbp_season, " failed: ", conditionMessage(e))
+    })
+  }
+}
+
+# --- Net Points play-type position/league baselines ------------------------
+# If np_breakdown_{season}.parquet is present in source/ or blog/, emit
+# blog/np-baselines-{season}.parquet so ITG can toggle Raw vs Position Expected.
+np_bd_files <- c(
+  list.files("source", pattern = "^np_breakdown_\\d{4}\\.parquet$", full.names = TRUE),
+  list.files("blog", pattern = "^np-breakdown-\\d{4}\\.parquet$", full.names = TRUE)
+)
+if (length(np_bd_files) > 0 && exists("game_logs") && nrow(game_logs) > 0) {
+  dir.create("blog", showWarnings = FALSE)
+  seen_np_seasons <- integer(0)
+  for (nf in np_bd_files) {
+    np_season <- as.integer(sub(".*np[_-]breakdown[_-](\\d{4})\\.parquet$", "\\1", basename(nf)))
+    if (is.na(np_season) || np_season %in% seen_np_seasons) next
+    seen_np_seasons <- c(seen_np_seasons, np_season)
+    tryCatch({
+      nb <- read_parquet(nf)
+      bl <- build_np_baselines(nb, game_logs, season = np_season)
+      out_file <- file.path("blog", paste0("np-baselines-", np_season, ".parquet"))
+      write_parquet(as.data.frame(bl), out_file)
+      cat(basename(out_file), ":", nrow(bl), "rows |",
+          data.table::uniqueN(bl$category), "categories\n")
+    }, error = function(e) {
+      message("::warning::np-baselines-", np_season, " failed: ", conditionMessage(e))
+    })
+  }
 }
