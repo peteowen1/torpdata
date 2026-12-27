@@ -850,6 +850,51 @@ if (!is.null(game_stats) && !is.null(shots) &&
   })
 }
 
+# Dual-Track Shot Model v2 finishing ratings (current leaderboard + weekly trajectories)
+shot_v2_kr_path <- "source/shot_v2_kicker_ratings.rds"
+if (file.exists(shot_v2_kr_path)) {
+  tryCatch({
+    kr <- readRDS(shot_v2_kr_path)
+    dir.create("blog", showWarnings = FALSE)
+    if (!is.null(kr$leaderboard) && nrow(kr$leaderboard) > 0) {
+      lb <- as.data.frame(kr$leaderboard, stringsAsFactors = FALSE)
+      lb$position_group <- as.character(lb$position)
+      lb$season <- as.integer(lb$last_season)
+      keep_lb <- c(
+        "rank", "player_id", "player_name", "team", "position_group", "season",
+        "n_shots", "goals", "behinds", "misses",
+        "actual_pts", "xscore_geo_sum", "goae_total", "goae_per_shot",
+        "finishing_pts_per_100", "finishing_sd_pts100",
+        "form_90d_pts100", "career_900d_pts100",
+        "set_shot_pts100", "open_play_pts100",
+        "long_range_pts100", "short_range_pts100",
+        "left_pocket_pts100", "right_pocket_pts100", "lr_asymmetry_pts100"
+      )
+      lb <- lb[, intersect(keep_lb, names(lb)), drop = FALSE]
+      rownames(lb) <- NULL
+      write_parquet(lb, "blog/finishing-ratings.parquet")
+      cat("finishing-ratings:", nrow(lb), "players\n")
+    }
+    if (!is.null(kr$weekly) && nrow(kr$weekly) > 0) {
+      wk <- as.data.frame(kr$weekly, stringsAsFactors = FALSE)
+      wk$position_group <- as.character(wk$position)
+      keep_wk <- c(
+        "season", "round_number", "player_id", "player_name", "team", "position_group",
+        "round_shots", "round_pts", "round_xscore_geo", "round_goae",
+        "n_shots_prior", "finishing_pts_per_100", "finishing_sd_pts100",
+        "form_90d_pts100", "cum_goae", "cum_shots"
+      )
+      wk <- wk[, intersect(keep_wk, names(wk)), drop = FALSE]
+      wk <- wk[order(wk$player_id, wk$season, wk$round_number), , drop = FALSE]
+      rownames(wk) <- NULL
+      write_parquet(wk, "blog/finishing-ratings-weekly.parquet")
+      cat("finishing-ratings-weekly:", nrow(wk), "rows\n")
+    }
+  }, error = function(e) {
+    message("::warning::Shot v2 finishing ratings export failed: ", conditionMessage(e))
+  })
+}
+
 # Player finishing skill — per-player random effects from the shot GAM
 shot_mdl_path <- "source/shot_ocat_mdl.rds"
 if (torp_loaded && file.exists(shot_mdl_path)) {
