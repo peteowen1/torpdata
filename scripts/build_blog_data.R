@@ -850,12 +850,13 @@ if (!is.null(game_stats) && !is.null(shots) &&
   })
 }
 
-# Dual-Track Shot Model v2 finishing ratings (current leaderboard + weekly trajectories)
+# Dual-Track Shot Model v2 finishing ratings (current leaderboard + weekly trajectories + per-season table)
 shot_v2_kr_path <- "source/shot_v2_kicker_ratings.rds"
 if (file.exists(shot_v2_kr_path)) {
   tryCatch({
     kr <- readRDS(shot_v2_kr_path)
     dir.create("blog", showWarnings = FALSE)
+    lb <- NULL
     if (!is.null(kr$leaderboard) && nrow(kr$leaderboard) > 0) {
       lb <- as.data.frame(kr$leaderboard, stringsAsFactors = FALSE)
       lb$position_group <- as.character(lb$position)
@@ -889,6 +890,37 @@ if (file.exists(shot_v2_kr_path)) {
       rownames(wk) <- NULL
       write_parquet(wk, "blog/finishing-ratings-weekly.parquet")
       cat("finishing-ratings-weekly:", nrow(wk), "rows\n")
+
+      # Per-(player_id, season) summary with season-only EB-shrunk finishing (k_season = 25 shots)
+      wk_dt <- data.table::as.data.table(wk)
+      data.table::setorder(wk_dt, player_id, season, round_number)
+      seas <- wk_dt[, .(
+        player_name = player_name[.N],
+        team        = team[.N],
+        rounds      = as.integer(.N),
+        n_shots     = as.integer(sum(round_shots, na.rm = TRUE)),
+        actual_pts  = as.integer(sum(round_pts, na.rm = TRUE)),
+        xscore_geo_sum = round(sum(round_xscore_geo, na.rm = TRUE), 2),
+        goae_total  = round(sum(round_goae, na.rm = TRUE), 2),
+        end_career_pts_per_100 = round(finishing_pts_per_100[.N], 1)
+      ), by = .(player_id, season)]
+
+      pos_lu <- if (!is.null(lb) && nrow(lb) > 0 && "position_group" %in% names(lb)) {
+        unique(data.table::as.data.table(lb)[, .(player_id, position_group)], by = "player_id")
+      } else {
+        wk_dt[, .(position_group = position_group[.N]), by = player_id]
+      }
+      seas <- merge(seas, pos_lu, by = "player_id", all.x = TRUE)
+      seas[, `:=`(
+        goae_per_shot = round(goae_total / pmax(1, n_shots), 3),
+        raw_pts_per_100 = round(100 * goae_total / pmax(1, n_shots), 1),
+        season_pts_per_100 = round(100 * goae_total / (n_shots + 25), 1)
+      )]
+      data.table::setorder(seas, -season, -season_pts_per_100, -goae_total)
+      seas_df <- as.data.frame(seas, stringsAsFactors = FALSE)
+      rownames(seas_df) <- NULL
+      write_parquet(seas_df, "blog/finishing-ratings-seasons.parquet", compression = "snappy")
+      cat("finishing-ratings-seasons:", nrow(seas_df), "player-seasons\n")
     }
   }, error = function(e) {
     message("::warning::Shot v2 finishing ratings export failed: ", conditionMessage(e))
